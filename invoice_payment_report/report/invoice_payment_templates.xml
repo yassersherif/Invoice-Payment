@@ -1,0 +1,461 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+
+        <!-- ============================================================= -->
+        <!--  Invoice Payment report: all invoice details + payments        -->
+        <!-- ============================================================= -->
+
+        <template id="report_invoice_payment">
+            <t t-call="web.html_container">
+                <t t-foreach="docs" t-as="o">
+                    <t t-call="invoice_payment_report.report_invoice_payment_document" t-lang="o.partner_id.lang"/>
+                </t>
+            </t>
+        </template>
+
+        <template id="report_invoice_payment_document">
+            <t t-set="company" t-value="o.company_id.sudo()"/>
+            <t t-set="paid_amount" t-value="o.amount_total - o.amount_residual"/>
+
+            <!-- ================= Company header (repeats on every page) ================= -->
+            <div class="header" style="font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 8.5pt; color: #2B2B33;">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                        <td style="width: 24%; vertical-align: middle;">
+                            <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" alt="Logo" style="max-height: 52px; max-width: 150px;"/>
+                        </td>
+                        <td style="width: 76%; text-align: right; vertical-align: middle; line-height: 1.45;">
+                            <div style="font-size: 13pt; font-weight: bold; color: #714B67; margin-bottom: 2px;" t-out="company.name"/>
+                            <div t-if="company.street" t-out="company.street"/>
+                            <div t-if="company.street2" t-out="company.street2"/>
+                            <div>
+                                <span t-if="company.city" t-out="company.city"/>
+                                <span t-if="company.state_id">, <t t-out="company.state_id.name"/></span>
+                                <span t-if="company.zip"> <t t-out="company.zip"/></span>
+                            </div>
+                            <div t-if="company.country_id" t-out="company.country_id.name"/>
+                            <div>
+                                <span t-if="company.phone">Tel: <t t-out="company.phone"/></span>
+                                <span t-if="company.email"> | <t t-out="company.email"/></span>
+                            </div>
+                            <div t-if="company.vat">
+                                <t t-out="company.country_id.vat_label or 'Tax ID'"/>: <t t-out="company.vat"/>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+                <div style="border-bottom: 2px solid #714B67; margin-top: 6px;"></div>
+            </div>
+
+            <!-- ================= Body ================= -->
+            <div class="article" t-att-data-oe-model="o and o._name" t-att-data-oe-id="o and o.id" t-att-data-oe-lang="o and o.env.context.get('lang')">
+                <style>
+                    .ipr { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 9pt; color: #2B2B33; }
+                    .ipr table { width: 100%; border-collapse: collapse; }
+                    .ipr td, .ipr th { vertical-align: top; }
+
+                    /* Title bar */
+                    .ipr-titlebar td { background: #714B67; color: #FFFFFF; padding: 8px 12px; }
+                    .ipr-title { font-size: 14pt; font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; }
+                    .ipr-subtitle { font-size: 8pt; color: #E7DCE4; margin-top: 3px; letter-spacing: 0.5px; }
+                    .ipr-inv-no { font-size: 12pt; font-weight: bold; text-align: right; }
+                    .ipr-inv-meta { font-size: 8pt; color: #E7DCE4; text-align: right; margin-top: 3px; }
+
+                    /* Information box */
+                    .ipr-infobox { margin-top: 10px; border: 1px solid #D5CFD8; }
+                    .ipr-infobox td { padding: 9px 12px; }
+                    .ipr-infobox td.ipr-box-left { width: 52%; background: #F7F5F8; border-right: 1px solid #D5CFD8; }
+                    .ipr-box-label { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; color: #714B67; font-weight: bold; margin-bottom: 5px; }
+                    .ipr-cust-name { font-size: 11pt; font-weight: bold; margin-bottom: 3px; }
+                    .ipr-small { font-size: 8.5pt; color: #4A4550; line-height: 1.45; }
+                    .ipr-kv td { padding: 2.5px 0; font-size: 8.5pt; }
+                    .ipr-kv td.k { color: #6B6570; width: 48%; }
+                    .ipr-kv td.v { text-align: right; font-weight: bold; }
+
+                    /* Order lines */
+                    .ipr-lines { margin-top: 14px; }
+                    .ipr-lines thead { display: table-header-group; }
+                    .ipr-lines th { background: #3C3C46; color: #FFFFFF; font-size: 7.5pt; text-transform: uppercase;
+                                    letter-spacing: 0.5px; padding: 6px; text-align: right; font-weight: bold; }
+                    .ipr-lines th.l { text-align: left; }
+                    .ipr-lines td { padding: 5px 6px; border-bottom: 1px solid #E6E2E8; font-size: 8.5pt; }
+                    .ipr-lines tbody tr:nth-child(even) td { background: #F7F5F8; }
+                    .ipr-lines td.r { text-align: right; white-space: nowrap; }
+                    .ipr-lines td.c { text-align: center; }
+                    .ipr-prod { font-weight: bold; }
+                    .ipr-code { color: #714B67; font-weight: bold; }
+                    .ipr-desc { font-size: 8pt; color: #6B6570; }
+                    .ipr-lines tr.ipr-sec td { background: #EFEAF1; font-weight: bold; }
+                    .ipr-lines tr.ipr-note td { background: #FFFFFF; font-size: 8pt; color: #4A4550; font-style: italic; }
+
+                    /* Bottom: taxes + totals */
+                    .ipr-bottom { margin-top: 12px; }
+                    .ipr-bottom > tbody > tr > td { vertical-align: top; }
+                    .ipr-taxes th { background: #EFEAF1; color: #3C3C46; font-size: 7.5pt; text-transform: uppercase;
+                                    padding: 5px 6px; border-bottom: 1px solid #D5CFD8; text-align: right; }
+                    .ipr-taxes th.l { text-align: left; }
+                    .ipr-taxes td { padding: 5px 6px; border-bottom: 1px solid #E6E2E8; font-size: 8.5pt; }
+                    .ipr-taxes td.r { text-align: right; white-space: nowrap; }
+                    .ipr-tax-title { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; color: #714B67; font-weight: bold; margin-bottom: 4px; }
+
+                    .ipr-totals { border: 1px solid #D5CFD8; }
+                    .ipr-totals td { padding: 5px 10px; font-size: 9pt; }
+                    .ipr-totals td.l { color: #4A4550; }
+                    .ipr-totals td.r { text-align: right; font-weight: bold; white-space: nowrap; }
+                    .ipr-totals tr.sub td { border-bottom: 1px solid #E6E2E8; }
+                    .ipr-totals tr.grand td { background: #714B67; color: #FFFFFF; font-size: 10pt; font-weight: bold; }
+                    .ipr-totals tr.paid td { border-bottom: 1px solid #E6E2E8; }
+                    .ipr-totals tr.due td { background: #3C3C46; color: #FFFFFF; font-weight: bold; }
+
+                    /* Payment section */
+                    .ipr-section { margin-top: 16px; }
+                    .ipr-section-head { background: #3C3C46; color: #FFFFFF; padding: 6px 10px; font-size: 9pt;
+                                           font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+                    .ipr-pay-sum { border: 1px solid #D5CFD8; border-top: none; }
+                    .ipr-pay-sum td { padding: 6px 10px; font-size: 8.5pt; }
+                    .ipr-pay-sum td.k { color: #6B6570; text-transform: uppercase; font-size: 7.5pt; letter-spacing: 0.5px; }
+                    .ipr-pay-sum td.v { font-weight: bold; font-size: 9.5pt; text-align: right; }
+                    .ipr-payments { margin-top: 8px; }
+                    .ipr-payments thead { display: table-header-group; }
+                    .ipr-payments th { background: #EFEAF1; color: #3C3C46; font-size: 7.5pt; text-transform: uppercase;
+                                       padding: 5px 6px; border-bottom: 1px solid #D5CFD8; text-align: left; }
+                    .ipr-payments th.r { text-align: right; }
+                    .ipr-payments td { padding: 5px 6px; border-bottom: 1px solid #E6E2E8; font-size: 8.5pt; }
+                    .ipr-payments td.r { text-align: right; white-space: nowrap; font-weight: bold; }
+                    .ipr-empty { text-align: center; color: #6B6570; font-style: italic; padding: 12px; font-size: 8.5pt; }
+
+                    /* Terms and signatures */
+                    .ipr-terms { margin-top: 14px; border-top: 1px solid #E6E2E8; padding-top: 7px; font-size: 8pt; color: #4A4550; }
+                    .ipr-terms-title { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; color: #714B67; font-weight: bold; margin-bottom: 4px; }
+                    .ipr-signs { margin-top: 26px; }
+                    .ipr-signs td { width: 33.33%; padding: 0 10px; }
+                    .ipr-sign-box { border-top: 1px solid #3C3C46; padding-top: 5px; font-size: 8pt; color: #4A4550; }
+                    .ipr-sign-title { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; color: #714B67; font-weight: bold; }
+                </style>
+
+                <div class="ipr">
+
+                    <!-- ===== Title bar ===== -->
+                    <table class="ipr-titlebar">
+                        <tr>
+                            <td style="width: 60%;">
+                                <div class="ipr-title">Invoice Payment</div>
+                                <div class="ipr-subtitle">
+                                    <t t-if="o.move_type == 'out_refund'">Credit Note</t>
+                                    <t t-elif="o.move_type == 'in_invoice'">Vendor Bill</t>
+                                    <t t-elif="o.move_type == 'in_refund'">Vendor Credit Note</t>
+                                    <t t-else="">Customer Invoice</t>
+                                    <span t-if="o.state == 'draft'"> &#183; Draft</span>
+                                </div>
+                            </td>
+                            <td style="width: 40%;">
+                                <div class="ipr-inv-no" t-out="o.name"/>
+                                <div class="ipr-inv-meta">
+                                    <span t-if="o.invoice_date" t-field="o.invoice_date"/>
+                                    <span t-else="" t-field="o.date"/>
+                                    <span t-if="o.currency_id"> &#183; <t t-out="o.currency_id.name"/></span>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <!-- ===== Customer + invoice details ===== -->
+                    <table class="ipr-infobox">
+                        <tr>
+                            <td class="ipr-box-left">
+                                <div class="ipr-box-label">Customer</div>
+                                <div class="ipr-cust-name" t-out="o.partner_id.commercial_partner_id.name or o.partner_id.name"/>
+                                <div class="ipr-small">
+                                    <div t-if="o.partner_id.street" t-out="o.partner_id.street"/>
+                                    <div t-if="o.partner_id.street2" t-out="o.partner_id.street2"/>
+                                    <div>
+                                        <span t-if="o.partner_id.city" t-out="o.partner_id.city"/>
+                                        <span t-if="o.partner_id.state_id">, <t t-out="o.partner_id.state_id.name"/></span>
+                                        <span t-if="o.partner_id.zip"> <t t-out="o.partner_id.zip"/></span>
+                                    </div>
+                                    <div t-if="o.partner_id.country_id" t-out="o.partner_id.country_id.name"/>
+                                    <div t-if="o.partner_id.vat">
+                                        <t t-out="o.partner_id.country_id.vat_label or 'Tax ID'"/>: <t t-out="o.partner_id.vat"/>
+                                    </div>
+                                    <div t-if="o.partner_id.phone">Tel: <t t-out="o.partner_id.phone"/></div>
+                                    <div t-if="o.partner_id.email" t-out="o.partner_id.email"/>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="ipr-box-label">Invoice Details</div>
+                                <table class="ipr-kv">
+                                    <tr>
+                                        <td class="k">Invoice Date</td>
+                                        <td class="v"><span t-field="o.invoice_date"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="k">Due Date</td>
+                                        <td class="v"><span t-field="o.invoice_date_due"/></td>
+                                    </tr>
+                                    <tr t-if="o.invoice_payment_term_id">
+                                        <td class="k">Payment Terms</td>
+                                        <td class="v" t-out="o.invoice_payment_term_id.name"/>
+                                    </tr>
+                                    <tr t-if="o.invoice_user_id">
+                                        <td class="k">Salesperson</td>
+                                        <td class="v" t-out="o.invoice_user_id.name"/>
+                                    </tr>
+                                    <tr t-if="o.ref">
+                                        <td class="k">Customer Reference</td>
+                                        <td class="v" t-out="o.ref"/>
+                                    </tr>
+                                    <tr t-if="o.invoice_origin">
+                                        <td class="k">Source Document</td>
+                                        <td class="v" t-out="o.invoice_origin"/>
+                                    </tr>
+                                    <tr t-if="o.journal_id">
+                                        <td class="k">Journal</td>
+                                        <td class="v" t-out="o.journal_id.name"/>
+                                    </tr>
+                                    <tr>
+                                        <td class="k">Payment Status</td>
+                                        <td class="v">
+                                            <span t-if="o.payment_state" t-field="o.payment_state"/>
+                                            <span t-else="">Not Paid</span>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <!-- ===== Order lines ===== -->
+                    <table class="ipr-lines">
+                        <thead>
+                            <tr>
+                                <th class="l" style="width: 4%;">#</th>
+                                <th class="l" style="width: 44%;">Description</th>
+                                <th style="width: 8%;">Qty</th>
+                                <th style="width: 13%;">Unit Price</th>
+                                <th style="width: 8%;">Disc. %</th>
+                                <th style="width: 9%;">Taxes</th>
+                                <th style="width: 14%;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-set="line_no" t-value="0"/>
+                            <t t-foreach="o.invoice_line_ids" t-as="line">
+                                <tr t-if="line.display_type == 'line_section'" class="ipr-sec">
+                                    <td colspan="7" t-out="line.name"/>
+                                </tr>
+                                <tr t-elif="line.display_type == 'line_note'" class="ipr-note">
+                                    <td colspan="7" t-out="line.name"/>
+                                </tr>
+                                <tr t-else="">
+                                    <t t-set="line_no" t-value="line_no + 1"/>
+                                    <td class="c" t-out="line_no"/>
+                                    <td>
+                                        <span class="ipr-prod" t-out="line.product_id.display_name or line.name"/>
+                                        <div class="ipr-desc" t-if="line.name and line.product_id and line.name != line.product_id.display_name" t-out="line.name"/>
+                                    </td>
+                                    <td class="r">
+                                        <span t-field="line.quantity"/>
+                                        <div class="ipr-desc" t-if="line.product_uom_id" t-out="line.product_uom_id.name"/>
+                                    </td>
+                                    <td class="r">
+                                        <span t-out="line.price_unit" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                    </td>
+                                    <td class="r">
+                                        <span t-if="line.discount" t-out="line.discount"/>
+                                        <span t-if="line.discount">%</span>
+                                    </td>
+                                    <td class="r" t-out="', '.join(line.tax_ids.mapped('name'))"/>
+                                    <td class="r">
+                                        <span t-out="line.price_subtotal" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+
+                    <!-- ===== Tax summary + totals ===== -->
+                    <table class="ipr-bottom">
+                        <tr>
+                            <td style="width: 56%; padding-right: 12px;">
+                                <t t-if="o.amount_tax and o.tax_totals">
+                                    <div class="ipr-tax-title">Tax Summary</div>
+                                    <table class="ipr-taxes">
+                                        <thead>
+                                            <tr>
+                                                <th class="l" style="width: 40%;">Tax</th>
+                                                <th style="width: 30%;">Base</th>
+                                                <th style="width: 30%;">Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <t t-foreach="o.tax_totals.get('subtotals', [])" t-as="subtotal">
+                                                <t t-foreach="subtotal.get('tax_groups', [])" t-as="tax_group">
+                                                    <tr>
+                                                        <td t-out="tax_group.get('group_name')"/>
+                                                        <td class="r">
+                                                            <span t-out="tax_group.get('base_amount_currency')" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                                        </td>
+                                                        <td class="r">
+                                                            <span t-out="tax_group.get('tax_amount_currency')" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                                        </td>
+                                                    </tr>
+                                                </t>
+                                            </t>
+                                        </tbody>
+                                    </table>
+                                </t>
+                            </td>
+                            <td style="width: 44%;">
+                                <table class="ipr-totals">
+                                    <tr class="sub">
+                                        <td class="l">Untaxed Amount</td>
+                                        <td class="r">
+                                            <span t-out="o.amount_untaxed" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                        </td>
+                                    </tr>
+                                    <tr class="sub">
+                                        <td class="l">Taxes</td>
+                                        <td class="r">
+                                            <span t-out="o.amount_tax" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                        </td>
+                                    </tr>
+                                    <tr class="grand">
+                                        <td class="l">Total</td>
+                                        <td class="r">
+                                            <span t-out="o.amount_total" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                        </td>
+                                    </tr>
+                                    <tr class="paid">
+                                        <td class="l">Amount Paid</td>
+                                        <td class="r">
+                                            <span t-out="paid_amount" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                        </td>
+                                    </tr>
+                                    <tr class="due">
+                                        <td class="l">Balance Due</td>
+                                        <td class="r">
+                                            <span t-out="o.amount_residual" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <!-- ===== Payment information ===== -->
+                    <table class="ipr-section">
+                        <tr>
+                            <td class="ipr-section-head">Payment Information</td>
+                        </tr>
+                    </table>
+                    <table class="ipr-pay-sum">
+                        <tr>
+                            <td style="width: 34%;">
+                                <div class="k">Payment Status</div>
+                                <div class="v" style="text-align: left;">
+                                    <span t-if="o.payment_state" t-field="o.payment_state"/>
+                                    <span t-else="">Not Paid</span>
+                                </div>
+                            </td>
+                            <td style="width: 33%; border-left: 1px solid #E6E2E8;">
+                                <div class="k">Amount Paid</div>
+                                <div class="v" style="text-align: left;">
+                                    <span t-out="paid_amount" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                </div>
+                            </td>
+                            <td style="width: 33%; border-left: 1px solid #E6E2E8;">
+                                <div class="k">Balance Due</div>
+                                <div class="v" style="text-align: left;">
+                                    <span t-out="o.amount_residual" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <table class="ipr-payments">
+                        <thead>
+                            <tr>
+                                <th style="width: 12%;">Date</th>
+                                <th style="width: 18%;">Payment</th>
+                                <th style="width: 20%;">Journal</th>
+                                <th style="width: 16%;">Method</th>
+                                <th style="width: 16%;">Reference</th>
+                                <th style="width: 8%;">Status</th>
+                                <th class="r" style="width: 10%;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="o.matched_payment_ids.sorted(key=lambda p: (p.date or '', p.name or ''))" t-as="pay">
+                                <td><span t-field="pay.date"/></td>
+                                <td t-out="pay.name"/>
+                                <td t-out="pay.journal_id.name"/>
+                                <td t-out="pay.payment_method_line_id.name"/>
+                                <td t-out="pay.payment_reference or pay.memo or ''"/>
+                                <td><span t-field="pay.state"/></td>
+                                <td class="r">
+                                    <span t-out="pay.amount" t-options='{"widget": "monetary", "display_currency": pay.currency_id}'/>
+                                </td>
+                            </tr>
+                            <tr t-if="not o.matched_payment_ids">
+                                <td colspan="7" class="ipr-empty">No payments have been registered for this invoice.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- ===== Terms and conditions ===== -->
+                    <div class="ipr-terms" t-if="o.narration">
+                        <div class="ipr-terms-title">Terms and Conditions</div>
+                        <div t-field="o.narration"/>
+                    </div>
+
+                    <!-- ===== Signatures ===== -->
+                    <table class="ipr-signs">
+                        <tr>
+                            <td>
+                                <div class="ipr-sign-box">
+                                    <div class="ipr-sign-title">Prepared By</div>
+                                    <div style="height: 26px;"></div>
+                                    <div t-out="o.invoice_user_id.name or ''"/>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="ipr-sign-box">
+                                    <div class="ipr-sign-title">Customer Signature</div>
+                                    <div style="height: 26px;"></div>
+                                    <div>Date: ____________________</div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="ipr-sign-box">
+                                    <div class="ipr-sign-title">Authorized Signature</div>
+                                    <div style="height: 26px;"></div>
+                                    <div>Date: ____________________</div>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
+
+                </div>
+            </div>
+
+            <!-- ================= Footer ================= -->
+            <div class="footer" style="font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 7.5pt; color: #6B6570;">
+                <div style="border-top: 1px solid #D5CFD8; padding-top: 4px;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <tr>
+                            <td style="text-align: left;">
+                                <span t-if="company.report_footer" t-field="company.report_footer"/>
+                                <span t-else="" t-out="company.name"/>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                Page <span class="page"/> / <span class="topage"/>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </template>
+
+    </data>
+</odoo>
